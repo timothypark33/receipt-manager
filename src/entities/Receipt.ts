@@ -6,14 +6,12 @@ import {
   UpdateDateColumn,
   ManyToOne,
   ManyToMany,
-  OneToMany,
   JoinColumn,
   JoinTable,
 } from "typeorm";
 import { Vendor } from "./Vendor";
 import { Category } from "./Category";
 import { Tag } from "./Tag";
-import { TransactionReceiptLink } from "./TransactionReceiptLink";
 
 @Entity("receipts")
 export class Receipt {
@@ -23,14 +21,14 @@ export class Receipt {
   @Column({ name: "vendor_id", nullable: true })
   vendorId: number | null;
 
-  @ManyToOne(() => Vendor, (vendor) => vendor.receipts, { nullable: true })
+  @ManyToOne(() => Vendor, { nullable: true })
   @JoinColumn({ name: "vendor_id" })
   vendor: Vendor | null;
 
   @Column({ name: "category_id", nullable: true })
   categoryId: number | null;
 
-  @ManyToOne(() => Category, (category) => category.receipts, { nullable: true })
+  @ManyToOne(() => Category, { nullable: true })
   @JoinColumn({ name: "category_id" })
   category: Category | null;
 
@@ -97,7 +95,17 @@ export class Receipt {
   @Column({ name: "last_action_at", nullable: true })
   lastActionAt: string;
 
-  // 추가 필드 (receipt_edit_requirements.md 기반)
+  // 카테고리 (대분류 > 중분류 > 소분류)
+  @Column({ name: "category_major", nullable: true })
+  categoryMajor: string;
+
+  @Column({ name: "category_middle", nullable: true })
+  categoryMiddle: string;
+
+  @Column({ name: "category_minor", nullable: true })
+  categoryMinor: string;
+
+  // 추가 필드
   @Column({ nullable: true })
   spender: string;
 
@@ -113,16 +121,12 @@ export class Receipt {
   @UpdateDateColumn({ name: "updated_at" })
   updatedAt: Date;
 
-  // 관계
-  @ManyToMany(() => Tag, (tag) => tag.receipts)
+  // 태그 관계 (M:N)
+  @ManyToMany(() => Tag)
   @JoinTable({
     name: "receipt_tags",
     joinColumn: { name: "receipt_id", referencedColumnName: "id" },
     inverseJoinColumn: { name: "tag_id", referencedColumnName: "id" },
   })
   tags: Tag[];
-
-  @OneToMany(() => TransactionReceiptLink, (link) => link.receipt)
-  transactionLinks: TransactionReceiptLink[];
 }
-
