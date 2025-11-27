@@ -1,100 +1,88 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import Image from "next/image";
+import { useState, useRef, useCallback } from "react";
+import { useReceipts } from "@/src/hooks/api/useReceipts";
+import { useModal } from "@/src/hooks/ui/useModal";
+import { useUploadReceiptsMutation } from "@/src/features/receipts/mutations";
+import { useUpdateReceiptMutation } from "@/src/features/receipts/mutations";
+import {
+  ReceiptsHeader,
+  ReceiptUploadArea,
+  ReceiptGallery,
+  ReceiptEditableTable,
+  ReceiptPagination,
+  ReceiptDetailModal,
+  type ViewMode,
+} from "@/src/components/features/receipts";
+import { Button } from "@/src/components/ui";
+import type { Receipt } from "@/src/hooks/api/useReceipts";
 
-interface Receipt {
-  id: number;
-  total: number;
-  currency: string;
-  paidAt: string;
-  memo: string | null;
-  status: string;
-  filePath: string | null;
-  thumbnailPath: string | null;
-  vendor: { id: number; name: string } | null;
-  category: { id: number; name: string } | null;
-  tags: { id: number; name: string; color: string }[];
+// 로딩 스켈레톤 컴포넌트
+function ReceiptsLoading() {
+  return (
+    <div className="max-w-7xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div className="h-8 w-48 bg-muted animate-pulse rounded" />
+        <div className="flex gap-3">
+          <div className="h-10 w-24 bg-muted animate-pulse rounded" />
+          <div className="h-10 w-32 bg-muted animate-pulse rounded" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        {Array.from({ length: 10 }).map((_, i) => (
+          <div
+            key={i}
+            className="aspect-3/4 bg-muted animate-pulse rounded-xl"
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
-interface Pagination {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
-}
-
-export default function ReceiptsPage() {
-  const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const [pagination, setPagination] = useState<Pagination>({
-    page: 1,
-    limit: 20,
-    total: 0,
-    totalPages: 0,
-  });
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [selectedReceipt, setSelectedReceipt] = useState<Receipt | null>(null);
+// 메인 콘텐츠 (useSuspenseQuery 사용)
+function ReceiptsContent() {
+  const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [isTableEditMode, setIsTableEditMode] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState<Receipt | null>(null);
+  const [pendingUpdates, setPendingUpdates] = useState<
+    Map<string, { receiptId: number; field: string; value: string | number | boolean }>
+  >(new Map());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const detailModal = useModal();
 
-  // 영수증 목록 조회
-  const fetchReceipts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        page: pagination.page.toString(),
-        limit: pagination.limit.toString(),
-      });
+  // useQuery 기반 훅 사용
+  const { receipts, pagination, loading, refetch } = useReceipts({
+    page,
+    limit: 20,
+  });
 
-      const res = await fetch(`/api/receipts?${params}`);
-      const json = await res.json();
+  // 파일 업로드 mutation
+  const uploadMutation = useUploadReceiptsMutation({
+    onSuccess: (message) => {
+      alert(message);
+    },
+    onError: (error) => {
+      alert(error.message || "업로드 중 오류가 발생했습니다");
+    },
+  });
 
-      if (json.data) {
-        setReceipts(json.data);
-        setPagination(json.pagination);
-      }
-    } catch (error) {
-      console.error("영수증 조회 실패:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [pagination.page, pagination.limit]);
-
-  useEffect(() => {
-    fetchReceipts();
-  }, [fetchReceipts]);
+  // 영수증 수정 mutation
+  const updateMutation = useUpdateReceiptMutation({
+    onSuccess: () => {
+      // 성공 시 조용히 처리 (bulk 업데이트에서 마지막에만 알림)
+    },
+    onError: (error) => {
+      alert(error.message || "수정 중 오류가 발생했습니다");
+    },
+  });
 
   // 파일 업로드 처리
-  const handleUpload = async (files: FileList | File[]) => {
+  const handleUpload = (files: FileList | File[]) => {
     if (!files || files.length === 0) return;
-
-    setUploading(true);
-    try {
-      const formData = new FormData();
-      Array.from(files).forEach((file) => {
-        formData.append("files", file);
-      });
-
-      const res = await fetch("/api/receipts/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      const json = await res.json();
-
-      if (json.success) {
-        alert(json.message);
-        fetchReceipts();
-      } else {
-        alert(json.error || "업로드 실패");
-      }
-    } catch (error) {
-      console.error("업로드 에러:", error);
-      alert("업로드 중 오류가 발생했습니다");
-    } finally {
-      setUploading(false);
-    }
+    uploadMutation.mutate(files);
   };
 
   // 드래그 앤 드롭 핸들러
@@ -118,343 +106,299 @@ export default function ReceiptsPage() {
     }
   };
 
-  // 금액 포맷팅
-  const formatAmount = (amount: number) => {
-    return amount.toLocaleString("ko-KR") + "원";
+  const handleReceiptClick = (receipt: Receipt) => {
+    setSelectedReceipt(receipt);
+    detailModal.open();
   };
 
-  // 날짜 포맷팅
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString("ko-KR", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
+  const handleCloseModal = () => {
+    detailModal.close();
+    setSelectedReceipt(null);
   };
+
+  const handleFileChange = (files: FileList | null) => {
+    if (files) {
+      handleUpload(files);
+    }
+  };
+
+  // 단일 셀 업데이트 (로컬 상태에 저장)
+  const handleCellUpdate = useCallback(
+    (receiptId: number, field: string, value: string | number | boolean) => {
+      const key = `${receiptId}-${field}`;
+      setPendingUpdates((prev) => {
+        const next = new Map(prev);
+        next.set(key, { receiptId, field, value });
+        return next;
+      });
+    },
+    []
+  );
+
+  // 다중 셀 업데이트 (복사/붙여넣기)
+  const handleBulkUpdate = useCallback(
+    (updates: Array<{ receiptId: number; field: string; value: string | number | boolean }>) => {
+      setPendingUpdates((prev) => {
+        const next = new Map(prev);
+        updates.forEach((update) => {
+          const key = `${update.receiptId}-${update.field}`;
+          next.set(key, update);
+        });
+        return next;
+      });
+    },
+    []
+  );
+
+  // 변경사항 저장
+  const handleSaveChanges = async () => {
+    if (pendingUpdates.size === 0) {
+      alert("변경된 내용이 없습니다.");
+      return;
+    }
+
+    // API에서 지원하는 필드만 필터링
+    const supportedFields = [
+      "total",
+      "spender",
+      "memo",
+      "status",
+      "hasPhysicalReceipt",
+      "isValidReceipt",
+    ];
+
+    // receiptId별로 업데이트 그룹화
+    const updatesByReceipt = new Map<number, Record<string, string | number | boolean>>();
+    const unsupportedFields: string[] = [];
+
+    pendingUpdates.forEach((update) => {
+      // 지원하지 않는 필드 체크
+      if (!supportedFields.includes(update.field)) {
+        if (!unsupportedFields.includes(update.field)) {
+          unsupportedFields.push(update.field);
+        }
+        return;
+      }
+
+      if (!updatesByReceipt.has(update.receiptId)) {
+        updatesByReceipt.set(update.receiptId, {});
+      }
+      const receipt = updatesByReceipt.get(update.receiptId)!;
+      receipt[update.field] = update.value;
+    });
+
+    // 지원하지 않는 필드가 있으면 경고
+    if (unsupportedFields.length > 0) {
+      console.warn("지원하지 않는 필드:", unsupportedFields);
+    }
+
+    if (updatesByReceipt.size === 0) {
+      alert("저장 가능한 변경사항이 없습니다.\n(가맹점, 카테고리는 상세 모달에서 수정해주세요)");
+      return;
+    }
+
+    // 순차적으로 업데이트 실행 (mutation 충돌 방지)
+    let successCount = 0;
+    let errorCount = 0;
+
+    for (const [receiptId, fields] of updatesByReceipt) {
+      try {
+        await new Promise<void>((resolve) => {
+          updateMutation.mutate(
+            { id: receiptId, ...fields },
+            {
+              onSuccess: () => {
+                successCount++;
+                resolve();
+              },
+              onError: (error) => {
+                errorCount++;
+                console.error(`영수증 ${receiptId} 수정 실패:`, error);
+                resolve(); // 에러가 나도 계속 진행
+              },
+            }
+          );
+        });
+      } catch (error) {
+        errorCount++;
+        console.error(`영수증 ${receiptId} 수정 실패:`, error);
+      }
+    }
+
+    setPendingUpdates(new Map());
+    setIsTableEditMode(false);
+    await refetch();
+
+    if (errorCount > 0) {
+      alert(`${successCount}개 성공, ${errorCount}개 실패`);
+    } else {
+      alert(`${successCount}개의 영수증이 수정되었습니다.`);
+    }
+  };
+
+  // 변경사항 취소
+  const handleCancelChanges = () => {
+    setPendingUpdates(new Map());
+    setIsTableEditMode(false);
+  };
+
+  // 로컬 수정사항이 반영된 receipts
+  const displayReceipts = receipts.map((receipt) => {
+    const updates: Record<string, string | number | boolean> = {};
+    pendingUpdates.forEach((update) => {
+      if (update.receiptId === receipt.id) {
+        updates[update.field] = update.value;
+      }
+    });
+
+    if (Object.keys(updates).length === 0) return receipt;
+
+    return {
+      ...receipt,
+      ...updates,
+      // vendor, category는 name 필드 업데이트
+      vendor: updates.vendorName
+        ? { ...receipt.vendor, name: updates.vendorName as string }
+        : receipt.vendor,
+      category: updates.categoryName
+        ? { ...receipt.category, name: updates.categoryName as string }
+        : receipt.category,
+    } as Receipt;
+  });
+
+  // 로딩 중
+  if (loading) {
+    return <ReceiptsLoading />;
+  }
 
   return (
     <div className="max-w-7xl mx-auto">
-      {/* 헤더 */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">영수증 갤러리</h1>
-          <p className="text-muted text-sm mt-1">
-            총 {pagination.total.toLocaleString()}개
-          </p>
-        </div>
+      <ReceiptsHeader
+        total={pagination.total}
+        fileInputRef={fileInputRef}
+        uploading={uploadMutation.isPending}
+        onFileChange={handleFileChange}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+      />
 
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          className="btn btn-primary"
-        >
-          {uploading ? (
-            "업로드 중..."
-          ) : (
-            <>
-              <svg
-                className="w-4 h-4 mr-2 inline"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+      {/* 테이블 수정 모드 컨트롤 */}
+      {viewMode === "table" && (
+        <div className="flex items-center justify-between mb-4 p-3 bg-card border border-border rounded-lg">
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isTableEditMode}
+                onChange={(e) => {
+                  if (!e.target.checked && pendingUpdates.size > 0) {
+                    if (!confirm("저장하지 않은 변경사항이 있습니다. 취소하시겠습니까?")) {
+                      return;
+                    }
+                    setPendingUpdates(new Map());
+                  }
+                  setIsTableEditMode(e.target.checked);
+                }}
+                className="w-4 h-4 accent-accent"
+              />
+              <span className="text-sm font-medium">수정 모드</span>
+            </label>
+            {isTableEditMode && (
+              <span className="text-xs text-muted">
+                셀을 더블클릭하여 편집 | {typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent) ? "⌘" : "Ctrl"}+클릭으로 다중선택 | {typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent) ? "⌘" : "Ctrl"}+C/V 복사/붙여넣기
+              </span>
+            )}
+          </div>
+
+          {isTableEditMode && (
+            <div className="flex items-center gap-2">
+              {pendingUpdates.size > 0 && (
+                <span className="text-sm text-accent font-medium">
+                  {pendingUpdates.size}개 변경됨
+                </span>
+              )}
+              <Button
+                variant="secondary"
+                onClick={handleCancelChanges}
+                disabled={updateMutation.isPending}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-              영수증 추가
-            </>
+                취소
+              </Button>
+              <Button
+                onClick={handleSaveChanges}
+                disabled={pendingUpdates.size === 0 || updateMutation.isPending}
+                isLoading={updateMutation.isPending}
+              >
+                저장
+              </Button>
+            </div>
           )}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={(e) => e.target.files && handleUpload(e.target.files)}
-          className="hidden"
-        />
-      </div>
+        </div>
+      )}
 
-      {/* 드래그 앤 드롭 영역 */}
-      {receipts.length === 0 && !loading && (
-        <div
+      {/* 드래그 앤 드롭 영역 (영수증 없을 때) */}
+      {receipts.length === 0 && (
+        <ReceiptUploadArea
+          dragActive={dragActive}
+          fileInputRef={fileInputRef}
           onDragEnter={handleDrag}
           onDragLeave={handleDrag}
           onDragOver={handleDrag}
           onDrop={handleDrop}
-          className={`border-2 border-dashed rounded-xl p-12 text-center transition-colors ${
-            dragActive
-              ? "border-accent bg-accent/10"
-              : "border-border hover:border-border-hover"
-          }`}
-        >
-          <svg
-            className="w-16 h-16 mx-auto mb-4 text-muted"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-            />
-          </svg>
-          <p className="text-lg font-medium mb-2">영수증 이미지를 드래그하세요</p>
-          <p className="text-muted text-sm mb-4">또는 클릭하여 파일 선택</p>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="btn btn-secondary"
-          >
-            파일 선택
-          </button>
-        </div>
+        />
       )}
 
-      {/* 로딩 */}
-      {loading && (
-        <div className="text-center py-12 text-muted">로딩 중...</div>
+      {/* 그리드 뷰 */}
+      {receipts.length > 0 && viewMode === "grid" && (
+        <ReceiptGallery
+          receipts={receipts}
+          dragActive={dragActive}
+          onReceiptClick={handleReceiptClick}
+          onDragEnter={handleDrag}
+          onDragLeave={handleDrag}
+          onDragOver={handleDrag}
+          onDrop={handleDrop}
+        />
       )}
 
-      {/* 갤러리 그리드 (인스타그램 스타일) */}
-      {!loading && receipts.length > 0 && (
-        <>
-          <div
-            onDragEnter={handleDrag}
-            onDragLeave={handleDrag}
-            onDragOver={handleDrag}
-            onDrop={handleDrop}
-            className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 ${
-              dragActive ? "opacity-50" : ""
-            }`}
-          >
-            {receipts.map((receipt) => (
-              <div
-                key={receipt.id}
-                onClick={() => setSelectedReceipt(receipt)}
-                className="group relative aspect-square bg-card border border-border rounded-lg overflow-hidden cursor-pointer hover:border-accent transition-all"
-              >
-                {/* 이미지 */}
-                {receipt.filePath ? (
-                  <Image
-                    src={receipt.filePath}
-                    alt={`영수증 #${receipt.id}`}
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-card-hover">
-                    <svg
-                      className="w-12 h-12 text-muted"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.5}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                  </div>
-                )}
+      {/* 테이블 뷰 (수정 가능) */}
+      {receipts.length > 0 && viewMode === "table" && (
+        <ReceiptEditableTable
+          receipts={displayReceipts}
+          isEditMode={isTableEditMode}
+          onReceiptClick={handleReceiptClick}
+          onCellUpdate={handleCellUpdate}
+          onBulkUpdate={handleBulkUpdate}
+        />
+      )}
 
-                {/* 오버레이 정보 */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-                  <div className="absolute bottom-0 left-0 right-0 p-3">
-                    <p className="text-white font-bold text-lg">
-                      {formatAmount(receipt.total)}
-                    </p>
-                    <p className="text-white/70 text-sm">
-                      {formatDate(receipt.paidAt)}
-                    </p>
-                    {receipt.vendor && (
-                      <p className="text-white/70 text-xs mt-1">
-                        {receipt.vendor.name}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* 상태 배지 */}
-                {receipt.status === "pending" && (
-                  <div className="absolute top-2 right-2 px-2 py-1 bg-yellow-500/90 text-white text-xs rounded">
-                    검토 필요
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* 페이지네이션 */}
-          {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-8">
-              <button
-                onClick={() =>
-                  setPagination((prev) => ({
-                    ...prev,
-                    page: Math.max(1, prev.page - 1),
-                  }))
-                }
-                disabled={pagination.page === 1}
-                className="btn btn-secondary disabled:opacity-50"
-              >
-                이전
-              </button>
-              <span className="text-muted px-4">
-                {pagination.page} / {pagination.totalPages}
-              </span>
-              <button
-                onClick={() =>
-                  setPagination((prev) => ({
-                    ...prev,
-                    page: Math.min(prev.totalPages, prev.page + 1),
-                  }))
-                }
-                disabled={pagination.page === pagination.totalPages}
-                className="btn btn-secondary disabled:opacity-50"
-              >
-                다음
-              </button>
-            </div>
-          )}
-        </>
+      {/* 페이지네이션 */}
+      {receipts.length > 0 && (
+        <ReceiptPagination
+          currentPage={page}
+          totalPages={pagination.totalPages}
+          onPageChange={setPage}
+        />
       )}
 
       {/* 상세 모달 */}
-      {selectedReceipt && (
-        <div
-          className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
-          onClick={() => setSelectedReceipt(null)}
-        >
-          <div
-            className="bg-card border border-border rounded-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* 이미지 영역 */}
-            <div className="flex-1 bg-black relative min-h-[400px]">
-              {selectedReceipt.filePath ? (
-                <Image
-                  src={selectedReceipt.filePath}
-                  alt={`영수증 #${selectedReceipt.id}`}
-                  fill
-                  className="object-contain"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <span className="text-muted">이미지 없음</span>
-                </div>
-              )}
-            </div>
-
-            {/* 정보 영역 */}
-            <div className="w-80 p-6 overflow-y-auto">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold">영수증 상세</h2>
-                <button
-                  onClick={() => setSelectedReceipt(null)}
-                  className="text-muted hover:text-foreground"
-                >
-                  <svg
-                    className="w-6 h-6"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm text-muted">금액</label>
-                  <p className="text-2xl font-bold text-accent">
-                    {formatAmount(selectedReceipt.total)}
-                  </p>
-                </div>
-
-                <div>
-                  <label className="text-sm text-muted">결제일</label>
-                  <p>{formatDate(selectedReceipt.paidAt)}</p>
-                </div>
-
-                {selectedReceipt.vendor && (
-                  <div>
-                    <label className="text-sm text-muted">가맹점</label>
-                    <p>{selectedReceipt.vendor.name}</p>
-                  </div>
-                )}
-
-                {selectedReceipt.category && (
-                  <div>
-                    <label className="text-sm text-muted">카테고리</label>
-                    <p>{selectedReceipt.category.name}</p>
-                  </div>
-                )}
-
-                {selectedReceipt.memo && (
-                  <div>
-                    <label className="text-sm text-muted">메모</label>
-                    <p>{selectedReceipt.memo}</p>
-                  </div>
-                )}
-
-                {selectedReceipt.tags.length > 0 && (
-                  <div>
-                    <label className="text-sm text-muted">태그</label>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {selectedReceipt.tags.map((tag) => (
-                        <span
-                          key={tag.id}
-                          className="px-2 py-1 text-xs rounded"
-                          style={{
-                            backgroundColor: tag.color || "#3b82f6",
-                            color: "white",
-                          }}
-                        >
-                          {tag.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-sm text-muted">상태</label>
-                  <p
-                    className={
-                      selectedReceipt.status === "parsed"
-                        ? "text-green-400"
-                        : "text-yellow-400"
-                    }
-                  >
-                    {selectedReceipt.status === "parsed" ? "처리 완료" : "검토 필요"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-6 border-t border-border">
-                <button className="btn btn-primary w-full mb-2">수정</button>
-                <button className="btn btn-secondary w-full">거래 연결</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ReceiptDetailModal
+        receipt={selectedReceipt}
+        isOpen={detailModal.isOpen}
+        onClose={handleCloseModal}
+        onSave={(updatedReceipt) => {
+          setSelectedReceipt(updatedReceipt);
+          refetch();
+        }}
+        onLinkTransaction={() => {
+          console.log("거래 연결 클릭");
+        }}
+      />
     </div>
   );
 }
 
+// 페이지 컴포넌트
+export default function ReceiptsPage() {
+  return <ReceiptsContent />;
+}
