@@ -4,9 +4,7 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  ManyToMany,
 } from "typeorm";
-import { Receipt } from "./Receipt";
 
 @Entity("tags")
 export class Tag {
@@ -24,8 +22,4 @@ export class Tag {
 
   @UpdateDateColumn({ name: "updated_at" })
   updatedAt: Date;
-
-  @ManyToMany(() => Receipt, (receipt) => receipt.tags)
-  receipts: Receipt[];
 }
-

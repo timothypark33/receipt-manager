@@ -136,16 +136,17 @@
 ### 3.6 수령 시각
 
 **설명:**
-- 영수증을 시스템에 업로드한 시각 (읽기 전용)
+- 영수증을 시스템에 업로드한 시각
+- 필요 시 수정 가능
 
 **AI 자동채우기:**
 - ❌ 미지원
 - 체크박스 없음
-- 수정 불가 (시스템 자동 관리)
 
 **UI 컴포넌트:**
-- DateTime Display (읽기 전용)
-- 포맷: "YYYY-MM-DD HH:mm:ss"
+- Date Picker (날짜)
+- Time Picker (시간)
+- datetime-local 입력
 
 **DB 필드:**
 - `receipts.created_at` (TEXT, ISO8601 형식)

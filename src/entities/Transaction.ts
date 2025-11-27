@@ -4,9 +4,7 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToMany,
 } from "typeorm";
-import { TransactionReceiptLink } from "./TransactionReceiptLink";
 
 @Entity("transactions")
 export class Transaction {
@@ -45,8 +43,4 @@ export class Transaction {
 
   @UpdateDateColumn({ name: "updated_at" })
   updatedAt: Date;
-
-  @OneToMany(() => TransactionReceiptLink, (link) => link.transaction)
-  receiptLinks: TransactionReceiptLink[];
 }
-

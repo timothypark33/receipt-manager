@@ -8,7 +8,6 @@ import {
   OneToMany,
   JoinColumn,
 } from "typeorm";
-import { Receipt } from "./Receipt";
 
 @Entity("categories")
 export class Category {
@@ -28,13 +27,9 @@ export class Category {
   @OneToMany(() => Category, (category) => category.parent)
   children: Category[];
 
-  @OneToMany(() => Receipt, (receipt) => receipt.category)
-  receipts: Receipt[];
-
   @CreateDateColumn({ name: "created_at" })
   createdAt: Date;
 
   @UpdateDateColumn({ name: "updated_at" })
   updatedAt: Date;
 }
-

@@ -18,21 +18,21 @@ export class TransactionReceiptLink {
   @Column({ name: "transaction_id" })
   transactionId: number;
 
-  @ManyToOne(() => Transaction, (transaction) => transaction.receiptLinks)
+  @ManyToOne(() => Transaction)
   @JoinColumn({ name: "transaction_id" })
   transaction: Transaction;
 
   @Column({ name: "receipt_id" })
   receiptId: number;
 
-  @ManyToOne(() => Receipt, (receipt) => receipt.transactionLinks)
+  @ManyToOne(() => Receipt)
   @JoinColumn({ name: "receipt_id" })
   receipt: Receipt;
 
   @Column({ name: "match_score", type: "real", nullable: true })
   matchScore: number | null;
 
-  @Column({ name: "day_diff", nullable: true })
+  @Column({ name: "day_diff", type: "integer", nullable: true })
   dayDiff: number | null;
 
   @Column({ name: "amount_diff", type: "real", nullable: true })
@@ -44,4 +44,3 @@ export class TransactionReceiptLink {
   @Column({ name: "linked_at" })
   linkedAt: string;
 }
-
