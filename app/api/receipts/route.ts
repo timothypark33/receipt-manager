@@ -49,9 +49,15 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("영수증 조회 에러:", error);
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    const errorStack = error instanceof Error ? error.stack : "";
+    console.error("영수증 조회 에러:", errorMessage);
+    console.error("스택 트레이스:", errorStack);
     return NextResponse.json(
-      { error: "영수증 조회 중 오류가 발생했습니다" },
+      { 
+        error: "영수증 조회 중 오류가 발생했습니다",
+        detail: process.env.NODE_ENV === "development" ? errorMessage : undefined,
+      },
       { status: 500 }
     );
   }
@@ -89,12 +95,16 @@ export async function PUT(request: NextRequest) {
       "total",
       "memo",
       "paidAt",
+      "createdAt",
       "categoryId",
       "vendorId",
       "spender",
       "hasPhysicalReceipt",
       "isValidReceipt",
       "status",
+      "categoryMajor",
+      "categoryMiddle",
+      "categoryMinor",
     ];
 
     for (const field of allowedFields) {
@@ -160,4 +170,6 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+
+
 
