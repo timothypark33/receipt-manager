@@ -46,3 +46,13 @@ database.sqlite-journal
 
 # uploads
 public/uploads/
+
+# editor settings
+.cursor/
+.claude/
+
+# package managers
+package-lock.json
+
+# scripts
+scripts/
