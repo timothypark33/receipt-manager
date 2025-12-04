@@ -12,6 +12,8 @@ export type {
   GetReceiptsResponse,
 } from "./getReceipts";
 
+export { getReceipt } from "./getReceipt";
+
 export { uploadReceipts } from "./uploadReceipts";
 export type { UploadReceiptsResponse } from "./uploadReceipts";
 

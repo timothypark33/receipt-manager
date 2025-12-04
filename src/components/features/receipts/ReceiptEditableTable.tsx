@@ -470,7 +470,7 @@ export function ReceiptEditableTable({
     }
   }, [isEditMode]);
 
-  const columns = useMemo<ColumnDef<Receipt, unknown>[]>(
+  const columns = useMemo<ColumnDef<Receipt, any>[]>(
     () => [
       columnHelper.accessor("thumbnailPath", {
         header: "이미지",
@@ -563,7 +563,7 @@ export function ReceiptEditableTable({
           if (!tags || tags.length === 0) return <span className="text-muted">-</span>;
           return (
             <div className="flex flex-wrap gap-1">
-              {tags.slice(0, 2).map((tag) => (
+              {tags.slice(0, 2).map((tag: any) => (
                 <span
                   key={tag.id}
                   className="px-1.5 py-0.5 text-xs rounded"

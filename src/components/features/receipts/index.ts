@@ -2,7 +2,6 @@ export { ReceiptsHeader } from "./ReceiptsHeader";
 export { ReceiptUploadArea } from "./ReceiptUploadArea";
 export { ReceiptCard } from "./ReceiptCard";
 export { ReceiptGallery } from "./ReceiptGallery";
-export { ReceiptTable } from "./ReceiptTable";
 export { ReceiptEditableTable } from "./ReceiptEditableTable";
 export { ReceiptPagination } from "./ReceiptPagination";
 export { ReceiptDetailModal } from "./ReceiptDetailModal";
