@@ -1,16 +1,20 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { TransactionDetailModal } from "@/src/components/features/transactions/TransactionDetailModal";
+import { ReceiptDetailModal } from "@/src/components/features/receipts/ReceiptDetailModal";
+import { useReceiptQuery } from "@/src/features/receipts/queries";
 
 interface Transaction {
   id: number;
   date: string;
-  name: string | null;
+  name: string;
   withdrawal: number | null;
   deposit: number | null;
-  majorCategory: string | null;
-  middleCategory: string | null;
-  minorCategory: string | null;
+  majorCategory: string;
+  middleCategory: string;
+  minorCategory: string;
+  receiptId: number | null;
 }
 
 interface Pagination {
@@ -30,6 +34,8 @@ export default function TransactionsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
+  const [selectedReceiptId, setSelectedReceiptId] = useState<number | null>(null);
 
   // 필터 상태
   const [search, setSearch] = useState("");
@@ -108,6 +114,22 @@ export default function TransactionsPage() {
   const handleSearch = (value: string) => {
     setSearch(value);
     setPagination((prev) => ({ ...prev, page: 1 }));
+  };
+
+  // 영수증 클릭 핸들러
+  const handleReceiptClick = (receiptId: number, e: React.MouseEvent) => {
+    e.stopPropagation(); // 거래 상세 모달 열림 방지
+    setSelectedReceiptId(receiptId);
+  };
+
+  // 영수증 모달 닫기
+  const handleCloseReceiptModal = () => {
+    setSelectedReceiptId(null);
+  };
+
+  // 영수증 모달 저장 콜백
+  const handleReceiptSave = () => {
+    fetchTransactions(); // 거래 목록 새로고침
   };
 
   return (
@@ -230,18 +252,21 @@ export default function TransactionsPage() {
                 <th className="text-left px-4 py-3 text-sm font-medium text-muted">
                   분류
                 </th>
+                <th className="text-left px-4 py-3 text-sm font-medium text-muted">
+                  영수증
+                </th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-12 text-muted">
+                  <td colSpan={6} className="text-center py-12 text-muted">
                     로딩 중...
                   </td>
                 </tr>
               ) : transactions.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-12 text-muted">
+                  <td colSpan={6} className="text-center py-12 text-muted">
                     <div className="flex flex-col items-center gap-2">
                       <svg
                         className="w-12 h-12 text-border"
@@ -265,10 +290,13 @@ export default function TransactionsPage() {
                 transactions.map((tx) => (
                   <tr
                     key={tx.id}
-                    className="border-t border-border hover:bg-card-hover transition-colors"
+                    onClick={() => setSelectedTransaction(tx)}
+                    className="border-t border-border hover:bg-card-hover transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3 text-sm">{tx.date}</td>
-                    <td className="px-4 py-3">{tx.name || "-"}</td>
+                    <td className="px-4 py-3">
+                      {tx.name || "-"}
+                    </td>
                     <td className="px-4 py-3 text-right text-red-400">
                       {tx.withdrawal ? formatAmount(tx.withdrawal) : "-"}
                     </td>
@@ -279,6 +307,18 @@ export default function TransactionsPage() {
                       {[tx.majorCategory, tx.middleCategory, tx.minorCategory]
                         .filter(Boolean)
                         .join(" > ") || "-"}
+                    </td>
+                    <td className="px-4 py-3 text-sm">
+                      {tx.receiptId ? (
+                        <button
+                          onClick={(e) => handleReceiptClick(tx.receiptId!, e)}
+                          className="text-blue-500 hover:text-blue-600 hover:underline transition-colors"
+                        >
+                          #{tx.receiptId}
+                        </button>
+                      ) : (
+                        <span className="text-muted">-</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -324,7 +364,50 @@ export default function TransactionsPage() {
           </div>
         )}
       </div>
+
+      {/* 거래 상세 모달 */}
+      {selectedTransaction && (
+        <TransactionDetailModal
+          transaction={selectedTransaction}
+          onClose={() => setSelectedTransaction(null)}
+          onUpdate={fetchTransactions}
+        />
+      )}
+
+      {/* 영수증 상세 모달 */}
+      <ReceiptDetailModalWrapper
+        receiptId={selectedReceiptId}
+        onClose={handleCloseReceiptModal}
+        onSave={handleReceiptSave}
+      />
     </div>
+  );
+}
+
+// 영수증 모달 래퍼 컴포넌트 (useReceiptQuery 사용)
+function ReceiptDetailModalWrapper({
+  receiptId,
+  onClose,
+  onSave,
+}: {
+  receiptId: number | null;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const { data: receipt, isLoading } = useReceiptQuery(receiptId);
+
+  console.log("receiptId", receiptId)
+  if (!receiptId) return null;
+
+  return (
+    <ReceiptDetailModal
+      receipt={receipt || null}
+      isOpen={receiptId !== null}
+      onClose={onClose}
+      onSave={(updatedReceipt) => {
+        onSave(); // 거래 목록 새로고침
+      }}
+    />
   );
 }
 

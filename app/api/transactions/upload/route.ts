@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDataSource } from "@/src/lib/db";
 import { Transaction } from "@/src/entities";
+import { DeepPartial } from "typeorm";
 
 interface CSVRow {
   date: string;
@@ -99,18 +100,19 @@ export async function POST(request: NextRequest) {
       const values = parseCSVLine(lines[i]);
       if (values.length === 0 || !values[dateIdx]) continue;
 
-      const transaction = transactionRepo.create({
+      const transactionData: DeepPartial<Transaction> = {
         date: parseDate(values[dateIdx] || ""),
-        name: nameIdx >= 0 ? values[nameIdx] || null : null,
+        name: nameIdx >= 0 ? values[nameIdx] || "" : "",
         withdrawal: withdrawalIdx >= 0 ? parseAmount(values[withdrawalIdx]) : null,
         deposit: depositIdx >= 0 ? parseAmount(values[depositIdx]) : null,
-        majorCategory: majorIdx >= 0 ? values[majorIdx] || null : null,
-        middleCategory: middleIdx >= 0 ? values[middleIdx] || null : null,
-        minorCategory: minorIdx >= 0 ? values[minorIdx] || null : null,
+        majorCategory: majorIdx >= 0 ? values[majorIdx] || "" : "",
+        middleCategory: middleIdx >= 0 ? values[middleIdx] || "" : "",
+        minorCategory: minorIdx >= 0 ? values[minorIdx] || "" : "",
         sourceFile: file.name,
         rawRow: lines[i],
-      });
+      };
 
+      const transaction = transactionRepo.create(transactionData);
       transactions.push(transaction);
     }
 

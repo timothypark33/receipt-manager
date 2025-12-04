@@ -121,6 +121,18 @@ export class Receipt {
   @UpdateDateColumn({ name: "updated_at" })
   updatedAt: Date;
 
+  // Soft delete
+  @Column({ name: "deleted_at", type: "datetime", nullable: true })
+  deletedAt: Date | null;
+
+  // 거래 내역 연결
+  @Column({ name: "transaction_id", type: "integer", nullable: true })
+  transactionId: number | null;
+
+  // 표시용 ID (선택)
+  @Column({ name: "display_id", type: "varchar", nullable: true, default: "" })
+  displayId: string;
+
   // 태그 관계 (M:N)
   @ManyToMany(() => Tag)
   @JoinTable({

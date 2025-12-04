@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import categoriesData from "@/src/data/categories.json";
+import { useQuery } from "@tanstack/react-query";
 
 export interface CategoryItem {
   major: string | null;
@@ -15,10 +15,59 @@ export interface CategoryHierarchy {
   getMinors: (major: string | null, middle: string | null) => string[];
   findCategory: (major: string | null, middle: string | null, minor: string | null) => CategoryItem | null;
   getCategoryString: (major: string | null, middle: string | null, minor: string | null) => string;
+  isLoading: boolean;
+}
+
+interface DbCategory {
+  id: number;
+  name: string;
+  parentId: number | null;
 }
 
 export function useCategories(): CategoryHierarchy {
-  const categories = categoriesData.categories as CategoryItem[];
+  // DB에서 카테고리 조회
+  const { data: dbCategories = [], isLoading } = useQuery<DbCategory[]>({
+    queryKey: ["categories"],
+    queryFn: async () => {
+      const res = await fetch("/api/categories");
+      const json = await res.json();
+      return json.data || [];
+    },
+  });
+
+  // DB 카테고리를 기존 형식(major, middle, minor)으로 변환
+  const categories = useMemo(() => {
+    const result: CategoryItem[] = [];
+
+    // 1단계: 최상위 카테고리들 찾기
+    const topLevel = dbCategories.filter((c) => c.parentId === null);
+
+    for (const major of topLevel) {
+      // 대분류만 있는 경우
+      result.push({ major: major.name, middle: null, minor: null });
+
+      // 2단계: 중분류 찾기
+      const middles = dbCategories.filter((c) => c.parentId === major.id);
+
+      for (const middle of middles) {
+        // 중분류만 있는 경우
+        result.push({ major: major.name, middle: middle.name, minor: null });
+
+        // 3단계: 소분류 찾기
+        const minors = dbCategories.filter((c) => c.parentId === middle.id);
+
+        for (const minor of minors) {
+          result.push({
+            major: major.name,
+            middle: middle.name,
+            minor: minor.name,
+          });
+        }
+      }
+    }
+
+    return result;
+  }, [dbCategories]);
 
   return useMemo(() => {
     // 대분류 목록 (중복 제거, null 제외)
@@ -73,7 +122,8 @@ export function useCategories(): CategoryHierarchy {
       getMinors,
       findCategory,
       getCategoryString,
+      isLoading,
     };
-  }, [categories]);
+  }, [categories, isLoading]);
 }
 
